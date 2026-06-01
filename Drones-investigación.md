@@ -33,3 +33,8 @@ Gafas FPV o pantalla: Reciben la señal de video y la proyectan en tiempo real, 
 * Cámara de video: Captura el entorno del dron mientras vuela.
 * Transmisión de video: La señal de video se envía al transmisor (VTX) del dron, que a su vez la transmite a las gafas FPV o la pantalla del piloto.
 * Piloto en primera persona: El piloto ve todo lo que el dron ve, en tiempo real, a través de las gafas o pantalla. Esto permite una experiencia inmersiva, como si estuviera dentro del dron.
+### Usos Comunes de los Drones FPV
+* Carrera de drones
+* Fotografía y cine 
+* Recreación y hobby
+
