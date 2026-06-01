@@ -1,1 +1,1 @@
-Welcome to the crisanhuezaDrones wiki!
+Repositorio de investigación y documentación acerca del proyecto de drones.
