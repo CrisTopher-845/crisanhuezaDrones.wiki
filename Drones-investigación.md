@@ -29,3 +29,7 @@ Un dron FPV es un tipo de dron que transmite video en tiempo real desde su cáma
 Cámara de alta resolución: Captura y transmite imágenes en tiempo real.
 Transmisor de video (VTX): Envía la señal de video al receptor de las gafas o pantalla.
 Gafas FPV o pantalla: Reciben la señal de video y la proyectan en tiempo real, proporcionando una experiencia de vuelo en primera persona.
+### Como funciona un dron FPV:
+* Cámara de video: Captura el entorno del dron mientras vuela.
+* Transmisión de video: La señal de video se envía al transmisor (VTX) del dron, que a su vez la transmite a las gafas FPV o la pantalla del piloto.
+* Piloto en primera persona: El piloto ve todo lo que el dron ve, en tiempo real, a través de las gafas o pantalla. Esto permite una experiencia inmersiva, como si estuviera dentro del dron.
