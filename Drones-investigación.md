@@ -17,8 +17,8 @@ En resumen: Un dron es un vehículo no pilotado, controlado a distancia o progra
 **Clasificación por uso**: Se basa exclusivamente en la tarea, el trabajo o la misión específica que van a realizar, sin importar su forma física. Lo que realmente define a un dron en esta categoría es la "herramienta" (carga útil) que lleva consigo para cumplir su objetivo.
 
 Recreativos: Económicos, cámaras sencillas, rango de vuelo corto.
-FPV (First Person View): Se vuelan usando gafas de realidad virtual. Son rápidos, ágiles y no tienen estabilización automática.
-Fotografía y Cine: Cámaras de alta resolución, sensores de evitación de obstáculos, vuelo ultra estable.
-Agrícolas: Tanques de gran capacidad y aspersores integrados, o cámaras multiespectrales.
-Industriales y de Inspección: Equipados con cámaras térmicas, sensores LIDAR o detectores de gas.
-Militares: Diseños furtivos, largo alcance (miles de km), operados vía satélite.
+* FPV (First Person View): Se vuelan usando gafas de realidad virtual. Son rápidos, ágiles y no tienen estabilización automática.
+* Fotografía y Cine: Cámaras de alta resolución, sensores de evitación de obstáculos, vuelo ultra estable.
+* Agrícolas: Tanques de gran capacidad y aspersores integrados, o cámaras multiespectrales.
+* Industriales y de Inspección: Equipados con cámaras térmicas, sensores LIDAR o detectores de gas.
+* Militares: Diseños furtivos, largo alcance (miles de km), operados vía satélite.
