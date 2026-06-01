@@ -38,3 +38,6 @@ Gafas FPV o pantalla: Reciben la señal de video y la proyectan en tiempo real, 
 * Fotografía y cine 
 * Recreación y hobby
 
+MANTENIMIENTO DE DRONES 
+Ya sea que uses drones para entretenimiento, fotografía, agricultura o inspecciones técnicas, mantener tu equipo en óptimas condiciones es clave para la seguridad, durabilidad y cumplimiento con la normativa chilena.
+¿Por qué es importante el mantenimiento de drones?
