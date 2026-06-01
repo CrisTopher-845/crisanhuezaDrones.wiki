@@ -1,6 +1,6 @@
 **¿QUE ES REALMENTE UN DRON?**
 
-la definición correcta es Vehículo Autónomo o de Control Remoto, se define por la ausencia de tripulación humana a bordo y su capacidad de operar bajo dos modalidades:
+La definición correcta es Vehículo Autónomo o de Control Remoto, se define por la ausencia de tripulación humana a bordo y su capacidad de operar bajo dos modalidades:
 1. Remotamente pilotado (RPV): Una persona lo maneja en tiempo real usando un control o una pantalla, de la misma forma en que manejarías un auto a control remoto o un mando de videojuegos.
 2. autónomo: El vehículo se mueve completamente solo. Tú le marcas una ruta en un mapa y él usa su propio "cerebro" (GPS y sensores) para llegar al destino sin chocar.
 En resumen: Un dron es un vehículo no pilotado, controlado a distancia o programado para moverse por sí, diseñado para transportar herramientas sensores o cámaras y realizar tareas en lugares a los que el ser humano no puede llegar fácilmente.
