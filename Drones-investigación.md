@@ -23,4 +23,4 @@ En resumen: Un dron es un vehículo no pilotado, controlado a distancia o progra
 * Industriales y de Inspección: Equipados con cámaras térmicas, sensores LIDAR o detectores de gas.
 * Militares: Diseños furtivos, largo alcance (miles de km), operados vía satélite.
 
-**## DRONES FPV (First Person View)**
+## DRONES FPV (First Person View)
