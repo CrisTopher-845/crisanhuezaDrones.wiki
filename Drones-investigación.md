@@ -24,3 +24,8 @@ En resumen: Un dron es un vehículo no pilotado, controlado a distancia o progra
 * Militares: Diseños furtivos, largo alcance (miles de km), operados vía satélite.
 
 ## DRONES FPV (First Person View)
+Un dron FPV es un tipo de dron que transmite video en tiempo real desde su cámara hacia las gafas o pantallas del piloto, lo que le permite volar el dron como si estuviera dentro de él. A diferencia de los drones convencionales, donde se visualiza el entorno a través de una pantalla de control o un teléfono móvil, los drones FPV brindan una visión inmersiva de 180 grados, dándole al piloto una sensación de estar «dentro» del vuelo.
+# Principales componentes del dron FPV:
+Cámara de alta resolución: Captura y transmite imágenes en tiempo real.
+Transmisor de video (VTX): Envía la señal de video al receptor de las gafas o pantalla.
+Gafas FPV o pantalla: Reciben la señal de video y la proyectan en tiempo real, proporcionando una experiencia de vuelo en primera persona.
