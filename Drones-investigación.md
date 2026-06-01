@@ -22,3 +22,4 @@ En resumen: Un dron es un vehículo no pilotado, controlado a distancia o progra
 * Agrícolas: Tanques de gran capacidad y aspersores integrados, o cámaras multiespectrales.
 * Industriales y de Inspección: Equipados con cámaras térmicas, sensores LIDAR o detectores de gas.
 * Militares: Diseños furtivos, largo alcance (miles de km), operados vía satélite.
+
