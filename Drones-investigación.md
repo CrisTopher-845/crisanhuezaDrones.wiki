@@ -38,7 +38,27 @@ Gafas FPV o pantalla: Reciben la señal de video y la proyectan en tiempo real, 
 * Fotografía y cine 
 * Recreación y hobby
 
-### MANTENIMIENTO DE DRONES 
+## MANTENIMIENTO DE DRONES 
 
 Ya sea que uses drones para entretenimiento, fotografía, agricultura o inspecciones técnicas, mantener tu equipo en óptimas condiciones es clave para la seguridad, durabilidad y cumplimiento con la normativa chilena.
-¿Por qué es importante el mantenimiento de drones?
+### ¿Por qué es importante el mantenimiento de drones?
+El mantenimiento preventivo y correctivo es prácticamente una obligación técnica. Un dron en el aire es un equipo sometido a vibraciones constantes, cambios de temperatura y estrés mecánico. Un buen mantenimiento garantiza:
+* Seguridad y Cumplimiento Legal: Previene accidentes críticos en el aire que podrían dañar a personas, propiedades u otros espacios aéreos. En Chile, la normativa de la DGAC (Dirección General de Aeronáutica Civil) exige que el operador garantice la aeronavegabilidad y el buen estado del equipo antes de cada vuelo.
+* Fiabilidad y Rendimiento: Asegura que los tiempos de vuelo, la estabilidad de los motores y la calidad de los datos recopilados por la carga útil (como cámaras o sensores) se mantengan intactos.
+* Protección de la Inversión: Evita averías catastróficas por fallos mecánicos menores (como un tornillo suelto o una hélice astillada) que podrían resultar en la pérdida total del equipo.
+### Tipos de mantenimiento
+1. Mantenimiento Preventivo: Son las revisiones rutinarias que se realizan antes y después de cada vuelo (Pre-flight y Post-flight checks). Su objetivo es detectar el desgaste y limpiar los componentes antes de que ocurra una falla.
+1. Mantenimiento Correctivo: Es la reparación, soldadura o reemplazo de componentes que ya han fallado, han sufrido daños estructurales tras un impacto, o simplemente han cumplido su ciclo de vida útil.
+
+### Componentes claves a revisar 
+1. Hélices (Propellers): Revisa que no tengan fisuras ni deformaciones. Si presentan el más mínimo daño, reemplázalas inmediatamente; nunca intentes repararlas, ya que el desbalanceo puede sobrecargar y quemar los motores.
+
+2. Motores Brushless: Gíralos manualmente para detectar fricción o arena. Límpialos usando aire comprimido o productos para componentes eléctricos sin residuos, y verifica que sus tornillos de fijación estén firmes.
+
+3. Baterías (LiPo): Nunca vueles con una batería hinchada por el alto riesgo de incendio. Mantén sus conectores limpios y, si no las usarás en varios días, guárdalas a media carga (50-60%) para evitar que se degraden.
+
+4. Chasis y Tornillería (Frame): Inspecciona los brazos en busca de microfracturas (especialmente tras golpes) y reaprieta periódicamente toda la tornillería, ya que las vibraciones del vuelo tienden a aflojarlos.
+
+5. Sensores y Lentes: Mantén las cámaras y los sensores de obstáculos libres de polvo y huellas. Límpialos exclusivamente con paños de microfibra y líquidos para ópticas para no rayar los cristales.
+
+6. Mantenimiento Lógico (Software): Actualiza siempre el firmware del dron, del mando y de las baterías. Además, calibra la brújula (Compass) y la IMU si vas a volar en una ubicación muy lejana a tu último vuelo.
