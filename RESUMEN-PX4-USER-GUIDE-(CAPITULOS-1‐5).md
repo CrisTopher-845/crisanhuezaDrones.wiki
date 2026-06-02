@@ -115,3 +115,67 @@ Rumbo del Vehículo (Heading): Todos los drones, aviones, barcos o rovers tienen
 El Frente en Vehículos Simétricos: Aunque un dron multirrotor (como uno de 4 hélices) sea visualmente idéntico por todos sus lados, siempre tiene una parte delantera definida en su diseño.
 
 Identificación Visual: Para ayudar al operador a no perder la orientación en el aire, los fabricantes suelen pintar los brazos delanteros de otro color o usar hélices distintas en el frente. En las ilustraciones y diagramas de PX4, la parte delantera siempre se identifica pintando las hélices frontales de color rojo.
+
+# Capítulo 3: Prueba PX4 (Simulación) / PX4 Simulation QuickStart
+Guía práctica para ejecutar una simulación de PX4 en la computadora. Permite experimentar con el control de vuelo en un entorno virtual seguro, sin necesidad de componentes físicos ni riesgo de daños.
+
+### El Requisito Principal: Docker
+Para un inicio rápido, se utiliza Docker (herramienta para ejecutar aplicaciones en contenedores aislados). Esto evita tener que instalar manualmente herramientas y dependencias complejas en tu sistema operativo, ya que descarga un paquete cerrado con todo lo necesario para funcionar de inmediato.
+
+### Ejecución por Defecto (Cuadricóptero)
+Al instalar Docker, un único comando en la terminal realiza el proceso automáticamente:
+
+* Descarga el entorno de simulación de PX4 (PX4-SITL).
+* Arranca emulando un dron de cuatro hélices (quadrotor) por defecto.
+* Habilita el puerto de comunicación UDP 14550 para enviar y recibir datos.
+
+### Conexión con el Ecosistema
+Con la simulación activa, el dron virtual puede recibir instrucciones de tres formas:
+1. QGroundControl (GCS): La aplicación detecta al dron automáticamente, permitiendo operarlo, ver instrumentos y realizar misiones desde la pantalla.
+1. MAVSDK: Para interactuar con el dron mediante código y scripts programados.
+1. ROS 2: Para proyectos de robótica avanzada que integren otros sistemas o sensores.
+
+### Simulación de Diferentes Vehículos
+La simulación es flexible. Modificando una variable en el comando de Docker (usando la bandera -e), el vehículo virtual cambia instantáneamente para probar otros prototipos:
+* Avión de Ala Fija: Activando sihsim_airplane.
+* Dron Híbrido (VTOL): Activando sihsim_standard_vtol.
+* Vehículo Terrestre (Rover): Activando sihsim_rover.
+
+# Capítulo 4: Operaciones (Operations)
+La seccion de operaciones abarca todos los temas relacionados con el uso práctico de los vehículos operados con PX4, aplicables de manera general sin importar si es un cuadricóptero, un avión o un rover. 
+### Seguridad (Safety)
+Abarca las configuraciones críticas para prevenir accidentes. Incluye la programación de "Failsafes" (acciones automáticas de emergencia si el dron pierde señal o batería), la creación de "Geofences" (barreras virtuales que el vehículo no puede cruzar) y las reglas de "Armado/Desarmado", que determinan cuándo los motores reciben energía de forma segura.
+
+### Vuelo (Flying)
+Contiene las directrices prácticas para llevar el vehículo al aire de manera exitosa. Detalla cómo realizar los chequeos previos (Pre-flight checks) antes del despegue, las mejores prácticas para el primer vuelo de prueba y cómo usar correctamente el transmisor de Radio Control (RC) durante la operación.
+
+### Misiones (Missions)
+Se enfoca en el uso de la Estación de Control Terrestre (QGroundControl) para automatizar el vuelo. Explica cómo diseñar rutas en un mapa utilizando "Waypoints" (puntos de paso) para que el vehículo despegue, navegue por lugares específicos y aterrice de forma completamente autónoma, sin necesidad de pilotaje manual.
+
+### Reporte y Análisis de Vuelo (Flight Reporting & Log Analysis)
+Explica cómo PX4 documenta todo lo que ocurre. La tarjeta SD guarda "Logs" (registros detallados) con todos los datos de los sensores y comandos de cada vuelo. Esta sección enseña a descargar estos registros y usar herramientas informáticas para analizarlos gráficamente, lo que es vital para diagnosticar problemas o afinar el rendimiento del vehículo.
+
+### Notificaciones de Estado del Vehículo (Vehicle Status Notifications)
+Es el lenguaje visual y sonoro del dron. Detalla cómo interpretar las luces LED (por ejemplo, si parpadean en rojo por un error o en verde si hay buen GPS) y los tonos sonoros (Beeps) que emite el controlador de vuelo para indicar si está listo para volar, si requiere calibración o si hay una falla crítica.
+
+# Capítulo 5: Vuelo (Flying)
+Este capítulo es el punto de control final antes del despegue y establece las reglas prácticas para llevar el vehículo al aire, dividiendo las instrucciones según el tipo de dron.
+
+### Prerrequisitos Innegociables
+Antes de intentar cualquier vuelo, el operador debe confirmar que el vehículo esté calibrado y que las configuraciones de seguridad (Failsafes y la valla virtual Geofence) estén activadas.
+
+### Directrices del Primer Vuelo
+La documentación establece reglas universales para evitar accidentes en las primeras pruebas:
+
+* Entorno: Volar siempre en un área abierta, sin obstáculos ni personas cerca.
+* Secuencia de encendido: Se debe encender siempre el transmisor de Radio Control (RC) primero y el dron después. Al terminar, se apaga el dron primero.
+* Modo de vuelo: Se recomienda despegar en un modo asistido (como el Modo de Posición, que usa el GPS para frenar el dron en el aire si sueltas los controles) en lugar de probar misiones autónomas complejas de inmediato.
+
+### Principios Básicos de Pilotaje
+Dado que la aerodinámica cambia, PX4 separa las instrucciones de control:
+
+* Multirrotores (Cuadricópteros): Tienen la capacidad de mantenerse flotando estáticos (Hover). El piloto usa los joysticks para controlar cuatro movimientos fundamentales: Altitud (acelerador), Rotación sobre su propio eje (Guiñada / Yaw), Inclinación hacia adelante/atrás (Cabeceo / Pitch) e Inclinación lateral (Alabeo / Roll).
+* Aviones de Ala Fija: A diferencia de los drones, necesitan velocidad constante hacia adelante para generar sustentación y no caer. Se suelen lanzar con la mano (Throw Launch) o despegar en pista, y requieren calcular giros amplios, ya que no pueden frenar en seco ni flotar en el aire.
+
+### Vuelo Autónomo
+El texto aclara que, si el objetivo del usuario no es volar con los joysticks sino hacer que el dron siga una ruta por su cuenta, las instrucciones detalladas se deben buscar en la sección de Misiones.
