@@ -18,7 +18,7 @@ Antes de enviar cualquier impresión, es fundamental asegurar que la base esté 
 ## 2. Parámetros en UltiMaker Cura (Slicer)
 Temperatura de impresión (Nozzle): 215°C - 220°C (Es crucial no bajar a 200°C para evitar que el material semi-frío cause atascos en los engranajes).
 
-Temperatura de la placa de impresión (Bed): 40°C - 80°C.
+Temperatura de la placa de impresión (Bed): 40°C - **80°C**.
 
 Velocidad de impresión (Print Speed): entre 15 y 25 mm/s (Parámetro crítico; el TPU debe imprimirse lento para no generar presión excesiva y doblarse en el extrusor).
 
