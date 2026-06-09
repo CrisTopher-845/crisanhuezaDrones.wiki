@@ -20,19 +20,4 @@ El archivo deberia encontrarse en la sigueinte ruta, en caso de no existir cree 
 El problema del archivo oculto (Error muy común): En Windows, por defecto, las extensiones de los archivos están ocultas. Si creas un Bloc de notas y lo llamas settings.json, Windows internamente lo llamará settings.json.txt y AirSim lo ignorará. Solución: Ve a la pestaña "Vista" del explorador de archivos, marca "Extensiones de nombre de archivo" y asegúrate de borrar el .txt final.
 
 el archivo debe contener lo siguiente: 
-``{
-  "SettingsVersion": 1.2,
-  "SimMode": "Multirotor",
-  "ClockSpeed": 1,
-  "Vehicles": {
-    "PX4": {
-      "VehicleType": "PX4Multirotor",
-      "UseSerial": false,
-      "UseTcp": true,
-      "TcpPort": 4560,
-      "LocalHostIp": "0.0.0.0"
-    }
-  }
-}``
-
-
+[text](JSON)
