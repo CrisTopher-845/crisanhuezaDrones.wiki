@@ -636,3 +636,199 @@ if __name__ == '__main__':
             print(f"⚠️ Puerto {puerto_actual} ocupado por un proceso fantasma. Saltando al siguiente...")
             puerto_actual += 1 # Le suma 1 al puerto y vuelve a intentar
 ```
+
+## Evolución de la Arquitectura (Integración de MAVLink y PX4)
+Para elevar el rigor técnico del proyecto y acercarlo a los estándares de la industria aeroespacial, se tomó la decisión arquitectónica de abandonar el uso de la API nativa y cerrada del simulador. En su lugar, se implementó una arquitectura de Gemelo Digital (Digital Twin) utilizando el protocolo universal de telecomunicaciones para vehículos no tripulados: MAVLink, en conjunto con el controlador de vuelo de código abierto PX4 en su modalidad SITL (Software-In-The-Loop).
+
+Esta transición se justifica por los siguientes pilares de la ingeniería de software:
+
+* Desacoplamiento Estructural (Separación de Responsabilidades): El sistema ahora divide claramente el "cerebro" lógico del "cuerpo" virtual. El entorno 3D (AirSim) ya no toma decisiones de vuelo; su única función es renderizar el entorno, simular la física pura (gravedad, viento, colisiones) y alimentar los sensores virtuales.
+
+* Fidelidad Física y Control PID Real: Al delegar el control de vuelo a PX4, el dron dejó de moverse como un objeto de videojuego con paradas instantáneas. Ahora, PX4 procesa la inercia, la masa del vehículo y aplica algoritmos de control PID para ajustar dinámicamente las RPM de cada motor virtual, logrando un comportamiento de vuelo hiperrealista (incluyendo fenómenos como el sobreimpulso o overshoot en las curvas).
+
+* Agnosticismo del Hardware (Portabilidad): El uso de MAVLink permite que el equipo de desarrollo programe las misiones en un lenguaje universal. El script de Python actual ignora por completo si está controlando un modelo 3D en Unreal Engine o un dron físico real. Si la placa controladora se traslada a un vehículo físico, el código de la estación terrena no requiere modificación alguna.
+
+## Capa de Control Lógico (Código .py) ACTUALIZADO
+¿Por qué utilizamos Python con MAVLink?
+Python actúa como la Estación de Control Terrestre (GCS - Ground Control Station) del sistema. Se eliminó la dependencia directa con el motor gráfico, transformando el script en un nodo de telecomunicaciones independiente. Python ya no le da órdenes al simulador, sino que empaqueta instrucciones de alto nivel (como armar motores, cambiar a modo autónomo o despegar a coordenadas específicas) y las transmite al controlador de vuelo (PX4) mediante puertos UDP locales.
+
+Función y qué hace el código en la nueva arquitectura:
+El script cumple ahora un rol de orquestación y monitoreo a través de dos flujos de trabajo concurrentes:
+
+1. Planificación y Ejecución de Misiones (Modo Offboard): A través del puerto de red, Python establece comunicación con PX4. Realiza el bypass de las comprobaciones de hardware físico (como sensores de batería), inyecta el flujo constante de coordenadas (Setpoints) requerido por el protocolo de seguridad, fuerza el modo de vuelo autónomo (Offboard) y guía al dron punto por punto calculando la distancia vectorial en 3D para transicionar entre waypoints.
+
+1. Extracción de Telemetría (Sensor Fusión): En un hilo paralelo, el script escucha pasivamente los paquetes de datos MAVLink del tipo LOCAL_POSITION_NED emitidos por PX4. Estos paquetes contienen la posición geoespacial y cinemática ya filtrada y procesada por el controlador de vuelo. El script extrae estos valores en milisegundos, los formatea y los expone a través de una API REST (Flask) para alimentar la interfaz gráfica dinámica, logrando un ciclo de retroalimentación en tiempo real.
+```
+import time
+import csv
+import threading
+import logging
+import math
+from pymavlink import mavutil
+from flask import Flask, render_template, jsonify
+
+# Desactivar logs internos redundantes de Flask
+log = logging.getLogger('werkzeug')
+log.setLevel(logging.ERROR)
+
+app = Flask(__name__)
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+app.config['TEMPLATES_AUTO_RELOAD'] = True
+
+# --- CONFIGURACIÓN DE VUELO SEGURA ---
+ALTURA_SEGURA = -150  # -10m en estándar NED (Negativo es hacia arriba)
+ARCHIVO_LOG = "mision_mapeo_final.csv"
+
+grabando_telemetria = True
+telemetria_actual = { "tiempo": 0, "x": 0.0, "y": 0.0, "z": 0.0, "vel_x": 0.0, "vel_y": 0.0 }
+
+# --- CONEXIÓN GLOBAL MAVLINK A PX4 ---
+print("[SISTEMA] Buscando conexión con el cerebro PX4...")
+master = mavutil.mavlink_connection('udpin:127.0.0.1:14550')
+master.wait_heartbeat()
+print("[SISTEMA] ¡Conexión establecida con éxito! Latido (Heartbeat) de PX4 recibido.")
+
+# --- RUTAS WEB (API DE FLASK) ---
+@app.route('/')
+def home():
+    return render_template('index.html')
+
+@app.route('/api/datos')
+def obtener_datos():
+    return jsonify(telemetria_actual)
+
+# --- 1. MONITOR DE TELEMETRÍA (MAVLINK) ---
+def registrar_datos():
+    global grabando_telemetria, telemetria_actual
+    print("[Telemetría] Canal de datos secundario activo escuchando sensores.")
+    start_time = time.time()
+    
+    while grabando_telemetria:
+        try:
+            with open(ARCHIVO_LOG, mode='w', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow(["Tiempo(s)", "X", "Y", "Z", "Vel_X", "Vel_Y"])
+                print("[Telemetría] Archivo CSV listo. Grabando datos...")
+                
+                while grabando_telemetria:
+                    msg = master.recv_match(type='LOCAL_POSITION_NED', blocking=True, timeout=1.0)
+                    if msg:
+                        tiempo_actual = round(time.time() - start_time, 2)
+                        writer.writerow([tiempo_actual, msg.x, msg.y, msg.z, msg.vx, msg.vy])
+                        
+                        telemetria_actual["tiempo"] = tiempo_actual
+                        telemetria_actual["x"] = round(msg.x, 2)
+                        telemetria_actual["y"] = round(msg.y, 2)
+                        telemetria_actual["z"] = round(msg.z, 2)
+                        telemetria_actual["vel_x"] = round(msg.vx, 2)
+                        telemetria_actual["vel_y"] = round(msg.vy, 2)
+                        
+                        print(f"   [En Vivo] Seg: {tiempo_actual} | X: {telemetria_actual['x']}m | Y: {telemetria_actual['y']}m | Alt Z: {telemetria_actual['z']}m")
+                        
+                    time.sleep(0.1)
+            break 
+        except PermissionError:
+            print(f"\n🚨 ALERTA: No se puede guardar en '{ARCHIVO_LOG}'.")
+            time.sleep(3)
+
+# --- FUNCIÓN HELPER: NAVEGACIÓN Y JOIN() ---
+def navegar_a_punto(target_x, target_y, target_z, tolerancia=2.0):
+    print(f"[NAVEGACIÓN] Dirigiéndose a X:{target_x}, Y:{target_y}, Z:{target_z}")
+    while grabando_telemetria:
+        master.mav.set_position_target_local_ned_send(
+            0, master.target_system, master.target_component,
+            mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+            int(0b110111111000), 
+            target_x, target_y, target_z,
+            0, 0, 0, 0, 0, 0, 0, 0
+        )
+        
+        dist_x = target_x - telemetria_actual["x"]
+        dist_y = target_y - telemetria_actual["y"]
+        dist_z = target_z - telemetria_actual["z"]
+        distancia = math.sqrt(dist_x**2 + dist_y**2 + dist_z**2)
+        
+        if distancia <= tolerancia:
+            print(f"📍 Punto alcanzado. Moviéndose al siguiente waypoint.")
+            break
+            
+        time.sleep(0.5)
+
+# --- 2. PILOTO AUTOMÁTICO (MAVLINK) ---
+def ejecutar_vuelo():
+    global grabando_telemetria
+    print("\n[SERVIDOR] Iniciando conexión de piloto automático con PX4...")
+    time.sleep(2) 
+    
+    try:
+        print("\n[DRON] Preparando sistema (Inyectando coordenadas base)...")
+        # PX4 EXIGE recibir un flujo de coordenadas antes de permitir el modo autónomo.
+        for _ in range(15):
+            master.mav.set_position_target_local_ned_send(
+                0, master.target_system, master.target_component,
+                mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+                int(0b110111111000), 
+                0, 0, ALTURA_SEGURA, 
+                0, 0, 0, 0, 0, 0, 0, 0
+            )
+            time.sleep(0.1)
+
+        # 1. ACTIVAR MODO AUTÓNOMO (Offboard)
+        print("[DRON] Activando modo de vuelo autónomo (Offboard)...")
+        master.mav.command_long_send(master.target_system, master.target_component,
+                                     mavutil.mavlink.MAV_CMD_DO_SET_MODE, 0, 
+                                     1, 6, 0, 0, 0, 0, 0)
+        time.sleep(1)
+
+        # 2. ARMAR MOTORES (Bypass de batería)
+        print("[DRON] Armando Motores (¡Despegue inminente!)...")
+        master.mav.command_long_send(master.target_system, master.target_component,
+                                     mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 
+                                     1, 21196, 0, 0, 0, 0, 0)
+
+        # 3. CONTROL DE ALTURA 
+        navegar_a_punto(0, 0, ALTURA_SEGURA)
+
+        # 4. RUTA DE MAPEO
+        puntos_ruta = [
+            (100, 0, ALTURA_SEGURA),
+            (50, 75, ALTURA_SEGURA),
+            (-75, 75, ALTURA_SEGURA),
+            (-75, -75, ALTURA_SEGURA),
+            (50, -75, ALTURA_SEGURA),
+            (100, 0, ALTURA_SEGURA),
+            (0, 0, ALTURA_SEGURA)
+        ]
+
+        print("\n[DRON] Altura alcanzada. Iniciando ruta de mapeo...")
+        for punto in puntos_ruta:
+            navegar_a_punto(punto[0], punto[1], punto[2])
+
+        # 5. ATERRIZAJE
+        print("\n[DRON] Misión completada. Iniciando Aterrizaje...")
+        master.mav.command_long_send(master.target_system, master.target_component,
+                                     mavutil.mavlink.MAV_CMD_NAV_LAND, 0, 0, 0, 0, 0, 0, 0, 0)
+
+        grabando_telemetria = False
+        print(f"\n--- Operación finalizada ---")
+    except Exception as e:
+        print(f"\n[ERROR DE VUELO] Simulación interrumpida: {e}")
+
+# ==============================================================
+# BLOQUE DE ARRANQUE 
+# ==============================================================
+if __name__ == '__main__':
+    threading.Thread(target=registrar_datos, daemon=True).start()
+    threading.Thread(target=ejecutar_vuelo, daemon=True).start()
+    
+    puerto_actual = 5000
+    while puerto_actual < 5020: 
+        try:
+            print(f"\n" + "="*50)
+            print(f"✅ ESTACIÓN TERRENA LISTA EN: http://127.0.0.1:{puerto_actual}")
+            print("="*50 + "\n")
+            app.run(port=puerto_actual, use_reloader=False)
+            break
+        except OSError:
+            puerto_actual += 1
+```
