@@ -832,3 +832,8 @@ if __name__ == '__main__':
         except OSError:
             puerto_actual += 1
 ```
+## Capa de Monitoreo y Verificación todos los entornos + (QGroundControl)
+### ¿Por qué utilizamos QGroundControl en paralelo con Python? 
+QGroundControl (QGC) se integra como una Estación de Control Terrestre (GCS) complementaria enfocada exclusivamente en la telemetría visual y validación geoespacial de la misión. Mientras el script de Python opera como el controlador lógico primario (Companion Computer), QGC actúa como un auditor externo pasivo. Esto permite visualizar el comportamiento del gemelo digital y el estado de los subsistemas sin interferir en el bucle de control principal.
+
+Arquitectura de Red y Resolución de Puertos: Para lograr la coexistencia de ambos sistemas de control sin generar colisiones de sockets (WinError 10013) ni bloqueos por conflictos de identidad en la red MAVLink (System ID), se aprovecha la capacidad de ruteo múltiple del controlador PX4. QGC consume los datos a través del puerto UDP estándar 14550, mientras que el script de Python establece una conexión bidireccional directa y libre de cortafuegos mediante el puerto UDP 14030 (canal Onboard).
