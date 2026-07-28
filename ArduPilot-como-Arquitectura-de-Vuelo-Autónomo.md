@@ -88,7 +88,7 @@ Estas placas presentan ventajas importantes:
 •	Fácil adquisición en Chile. 
 •	Importación rápida mediante AliExpress. 
 ArduPilot ha sido adaptado para funcionar completamente sobre estas plataformas, permitiendo convertir hardware económico en sistemas completos de vuelo autónomo.
-________________________________________
+
 ### 3.2 Integración de Periféricos (Plug & Play)
 La migración hacia ArduPilot no requiere reemplazar los sensores previamente adquiridos.
 
@@ -104,3 +104,37 @@ El sistema es compatible con:
 * 	Radios SiK de 915 MHz. 
 * 	ESP8266. 
 * 	Telemetría mediante Wi-Fi. 
+
+## 4. Integración Práctica con la Arquitectura del Proyecto
+La migración hacia ArduPilot mantiene intacta la arquitectura principal del proyecto.
+La infraestructura basada en Docker, AirSim y scripts Python continúa siendo válida, requiriendo únicamente modificaciones puntuales relacionadas con la configuración de red y los modos de vuelo.
+
+### 4.1 Modificación en el Entorno Virtual (AirSim)
+AirSim soporta ArduPilot de forma nativa.
+Para establecer el puente de comunicación entre ambos sistemas es necesario modificar el archivo settings.json.
+El cambio principal consiste en utilizar los puertos UDP correspondientes a ArduPilot, reemplazando los utilizados habitualmente por PX4.
+Espacio para agregar el código del archivo settings.json
+
+### 4.2 Ejecución del Entorno SITL
+La inicialización del entorno de simulación bajo Linux (WSL2) utiliza el script sim_vehicle.py, el cual ejecuta simultáneamente el firmware ArduPilot y la consola MAVProxy.
+MAVProxy permite distribuir la telemetría hacia múltiples destinos, incluyendo AirSim y los contenedores Docker del proyecto.
+Espacio para agregar el comando de inicialización sim_vehicle.py
+
+### 4.3 Ajustes en la Capa de Contenedores (Docker)
+El Dockerfile permanece sin modificaciones.
+La principal consideración corresponde al archivo docker-compose.yml, donde debe mantenerse la configuración network_mode: "host".
+Esta configuración permite que MAVProxy distribuya correctamente los paquetes MAVLink mediante los puertos UDP del sistema anfitrión hacia las estaciones de tierra y los scripts externos.
+Espacio para agregar la configuración correspondiente de Docker
+
+### 4.4 Modificaciones en la Lógica de Control (Python/PyMavlink)
+El impacto sobre el código fuente resulta mínimo.
+La diferencia principal entre PX4 y ArduPilot corresponde al modo lógico utilizado para ejecutar misiones autónomas.
+### PX4
+### Utiliza el modo OFFBOARD.
+Para habilitar este modo, PX4 exige recibir continuamente un flujo de setpoints superior a 2 Hz antes de aceptar el cambio de modo.
+ArduPilot
+Utiliza el modo GUIDED.
+Una vez activado este modo, el controlador permanece esperando pasivamente la llegada de comandos MAVLink, como órdenes de despegue, navegación o movimiento espacial, sin necesidad de transmitir continuamente setpoints antes de iniciar la misión.
+
+## Ejemplo de adaptación del código
+## Espacio reservado para insertar el código Python (PyMavlink)
