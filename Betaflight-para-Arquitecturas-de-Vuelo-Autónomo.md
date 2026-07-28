@@ -1,3 +1,8 @@
+# Apartado importante respecto al proyecto y Betaflight
+Betaflight, por diseño, no sirve para nuestro proyecto de misiones autónomas.
+
+Betaflight está optimizado al milímetro para el vuelo manual (pilotos humanos usando gafas FPV y controles de radio), por lo que carece de navegación por waypoints y no habla MAVLink de forma nativa para recibir órdenes desde un script de Python.
+
 ## 1. Contexto y Objetivo del Análisis
 Ante la escasez de hardware específico para ecosistemas PX4/ArduPilot (línea Pixhawk, Cube) en los distribuidores nacionales, surge la necesidad de explorar el mercado de componentes para drones de carreras (FPV). Este mercado está dominado por el firmware Betaflight.
 
@@ -20,3 +25,9 @@ Dentro del mismo ecosistema de código abierto existe INAV, un fork (derivación
 
 ¿Por qué INAV tampoco es la solución ideal?
 Aunque INAV resuelve el problema de la navegación autónoma, su soporte para MAVLink es limitado y unidireccional (enfocado principalmente en enviar telemetría a antenas rastreadoras, no en recibir comandos de control de vuelo desde una Companion Computer o script de Python). Su integración con entornos de simulación complejos como AirSim sigue siendo deficiente comparada con PX4.
+## 4. Conclusión y Estrategia de Adopción (El Veredicto)
+La investigación concluye que el software Betaflight es inviable para sustituir a PX4 debido a su incompatibilidad con MAVLink, la falta de soporte SITL (AirSim) y su incapacidad para ejecutar misiones programadas en Python.
+
+Sin embargo, el hardware del ecosistema Betaflight es la solución definitiva al problema de suministro.
+
+Las controladoras de vuelo diseñadas para Betaflight (fabricadas por Matek, SpeedyBee, Diatone, etc.) utilizan procesadores STM32 de alta potencia, son extremadamente económicas y su stock es abundante en el país.
