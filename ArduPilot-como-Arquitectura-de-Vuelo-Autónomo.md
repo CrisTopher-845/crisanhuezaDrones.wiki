@@ -135,6 +135,7 @@ Configuración settings.json para ArduPilot:
 Es vital establecer LocalHostIp en 0.0.0.0 para garantizar que la red virtual de WSL (Ubuntu) pueda enrutar los paquetes UDP hacia el entorno de Windows donde corre Unreal Engine.
 ### 4.2 Ejecución del Entorno SITL
 La inicialización del entorno de simulación bajo Linux (WSL2) utiliza el script sim_vehicle.py, el cual ejecuta simultáneamente el firmware ArduPilot y la consola MAVProxy. MAVProxy permite distribuir la telemetría hacia múltiples destinos, incluyendo AirSim  y los scripts de la estación terrena
+
 Comando de inicialización:
 ```
 cd ~/ardupilot/ArduCopter
