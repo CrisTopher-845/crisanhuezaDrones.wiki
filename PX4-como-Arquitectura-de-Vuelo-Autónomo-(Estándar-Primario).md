@@ -53,6 +53,7 @@ Controlar a PX4 programáticamente exige el cumplimiento de medidas de seguridad
 1. Transmisión Ininterrumpida: Una vez en vuelo Offboard, el script debe enviar un setpoint a una tasa mayor a 2 Hz (más de dos veces por segundo). Si Python se congela y deja de enviar coordenadas por más de 500 milisegundos, PX4 activará un failsafe de emergencia y abortará el modo de vuelo autónomo.
 1. Comportamiento Espacial Nativo: A diferencia de otros firmwares que exigen un comando literal de "despegue" (TAKEOFF), cuando PX4 está en Offboard simplemente obedece vectores espaciales. Si se le envía una coordenada Z negativa (altitud), el vehículo encenderá rotores y ascenderá de forma fluida hacia ese punto.
 1. Tipado Estricto Float: Como PX4 trabaja con matemáticas de alta precisión, la librería pymavlink rechaza enteros (ej. 0). Es forzoso definir comandos con punto decimal (0.0).
+1. Sincronización de Armado (Eliminación de Force Arm): En versiones previas del código se utilizaba el parámetro de fuerza (21196.0) para obligar el armado de motores evadiendo chequeos del sistema. Para garantizar operaciones seguras y respetar la máquina de estados de PX4, esta práctica fue sustituida por el comando de armado estándar puro (parámetro 0.0), seguido de una rutina de validación telemétrica (master.motors_armed_wait()). Esto garantiza que el script no intente despegar hasta recibir la confirmación explícita del dron.
 ### 4.4 Ejemplo Práctico de Orquestación y Seguridad en PX4
 
 ```
@@ -77,13 +78,17 @@ master.mav.command_long_send(
 )
 time.sleep(1)
 
-# 3. Armar Motores (Tipado Estricto de Decimales)
-print("[Piloto] Armando Motores...")
+# 3. Armar Motores (Esperando confirmación sin forzar)
+print("[FLIGHT_CTRL] Enviando comando de armado (ARM_DISARM)...")
 master.mav.command_long_send(
     master.target_system, master.target_component,
-    mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0.0, 
-    1.0, 21196.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 
+    1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 )
+print("[MAVLINK] Esperando confirmación de armado vía telemetría...")
+master.motors_armed_wait()
+print("[FLIGHT_CTRL] Confirmación recibida. Motores armados exitosamente.")
+
 
 # 4. Despegue (PX4 sube automáticamente al recibir el Vector Z)
 target_actual["z"] = ALTURA_SEGURA 
