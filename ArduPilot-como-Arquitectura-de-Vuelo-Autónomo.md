@@ -149,40 +149,55 @@ El impacto sobre el código fuente resulta mínimo. La diferencia principal entr
 
 ### Complicaciones Técnicas Resueltas durante la Implementación:
 
-A. Condición de Carrera en Hilos de Telemetría (Thread Racing) Al utilizar dos hilos simultáneos (uno leyendo telemetría en vivo para el Dashboard y otro esperando mensajes HEARTBEAT para confirmar el modo GUIDED), la librería pymavlink sufría bloqueos críticos. Como el socket no es thread-safe para lectura concurrente, los hilos "robaban" los mensajes del otro, congelando la secuencia de despegue de forma indefinida.
+A. **Condición de Carrera en Hilos de MAVLink (Thread Racing)**
 
-* Solución: Se eliminaron las funciones bloqueantes (como master.motors_armed_wait()) en el hilo de comandos de vuelo. En su lugar, se asume la recepción de comandos mediante retardos controlados (time.sleep()), dejando la lectura exclusiva del socket al hilo de telemetría.
+Al utilizar dos hilos simultáneos (uno leyendo telemetría en vivo para el Dashboard y otro orquestando el vuelo), la librería pymavlink sufría bloqueos críticos. Como el socket no es thread-safe para lectura concurrente, los hilos "robaban" los paquetes MAVLink del otro, lo que congelaba la secuencia de despegue o interrumpía el envío de datos.
 
-B. Fallos de Pre-Armado en Simulador (Pre-Arm Checks) ArduPilot ejecuta estrictos chequeos de seguridad antes de permitir encender motores. En entornos SITL, la simulación de la señal de satélites (GPS 3D Lock) puede demorar varios minutos. Si se envía la orden de despegue antes de esto, ArduPilot la ignora silenciosamente.
+**Solución**:
+Se implementó una estrategia híbrida para la convivencia de los hilos:
 
-* Solución: Se implementó una desactivación programática de la seguridad inyectando el parámetro ARMING_CHECK = 0 directamente desde Python antes de armar.
+1. Retardos controlados para transiciones menores: Para operaciones que no presentan un riesgo crítico inmediato (como la solicitud del modo GUIDED), se eliminaron las esperas bloqueantes y se reemplazaron por retardos controlados (time.sleep()).
+1. Filtrado selectivo y Timeouts: Para permitir el uso seguro de funciones críticas bloqueantes en el hilo principal (como master.motors_armed_wait()), el hilo de telemetría fue optimizado. Se configuró su función de lectura (recv_match) para buscar y extraer únicamente los paquetes de posicionamiento (type='LOCAL_POSITION_NED') y se le asignó un timeout (tiempo límite) no bloqueante. Esto evita que el hilo de telemetría acapare el socket de forma indefinida, reduciendo drásticamente las colisiones y permitiendo que la confirmación de armado llegue exitosamente al hilo de control.
+
+B. **Integridad de los Chequeos de Seguridad (Pre-Arm Checks) y Sincronización de Armado**
+
+En las fases tempranas de simulación (SITL), la inicialización de los sensores virtuales y la adquisición de la señal satelital (GPS 3D Lock) por parte del filtro EKF presentaban tiempos de espera prolongados. Si el script enviaba la orden de despegue durante este periodo, ArduPilot la ignoraba por seguridad. Inicialmente, esto se evadió mediante una mala práctica: apagar las comprobaciones del sistema inyectando el parámetro ARMING_CHECK = 0 e instruyendo un "force arm" (parámetro 21196), lo cual obligaba al dron a encender motores sin importar su estado.
+
+**Solución**:
+Para cumplir con los estándares de seguridad aeronáutica y garantizar que el código sea directamente escalable a un dron físico sin riesgo de accidentes, se erradicó cualquier evasión de seguridad y se rediseñó la lógica de encendido para respetar la máquina de estados nativa de ArduPilot:
+
+1. **Restauración de los Pre-Arm Checks**: Se eliminó la inyección de ARMING_CHECK = 0. Ahora el script de Python delega la responsabilidad de seguridad a ArduPilot, permitiendo que valide correctamente el estado de la IMU, la brújula y el GPS antes de autorizar cualquier vuelo.
+1. **Armado Estándar**: Se removió el parámetro de fuerza (21196) y se reemplazó por el comando de armado estándar puro (MAV_CMD_COMPONENT_ARM_DISARM).
+1.** Validación Telemétrica Asíncrona (Event-Driven)**: Al depender nuevamente de los chequeos de seguridad, el armado ya no es instantáneo. Para evitar que el script envíe la orden de despegue (TAKEOFF) prematuramente, se implementó un bloqueo de hilo controlado mediante master.motors_armed_wait(). Esta instrucción pausa la rutina de vuelo y "escucha" el flujo de MAVLink hasta recibir el paquete telemétrico explícito que confirma que los motores entraron en estado ARMED. Solo entonces, el script procede con el despegue.
 
 Ejemplo de Adaptación del Código (PyMavlink robusto para ArduPilot):
 ```
 # 1. Cambiar a Modo Autónomo (Thread-safe, sin bloquear la lectura)
+print("[FLIGHT_CTRL] Solicitando modo de vuelo: GUIDED")
 master.set_mode('GUIDED')
 time.sleep(2)
-print("[Piloto] ¡Modo GUIDED solicitado!")
 
-# 2. Desactivar esperas de GPS (SITL Bypassing)
-print("[Piloto] Desactivando chequeos de pre-armado (ARMING_CHECK = 0)...")
-master.param_set_send("ARMING_CHECK", 0, mavutil.mavlink.MAV_PARAM_TYPE_REAL32)
-time.sleep(1)
-
-# 3. Armar Motores
+# 2. Armar Motores (Respetando rigurosamente los Pre-Arm Checks)
+print("[FLIGHT_CTRL] Enviando comando de armado estándar (ARM_DISARM)...")
 master.mav.command_long_send(
     master.target_system, master.target_component,
     mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 0, 
-    1, 21196, 0, 0, 0, 0, 0
+    1, 0, 0, 0, 0, 0, 0  # <--- Comando estándar puro
 )
-time.sleep(3)
+        
+# 3. Esperar confirmación basada en eventos de telemetría
+print("[MAVLINK] Esperando confirmación de armado vía telemetría...")
+master.motors_armed_wait()  # <--- El hilo orquestador pausa a la espera del HEARTBEAT
+print("[FLIGHT_CTRL] Confirmación recibida. Motores armados exitosamente.")
 
-# 4. Despegue
+# 4. Despegue Seguro
+print(f"[NAV] Ejecutando comando de despegue (TAKEOFF) hacia altitud: {abs(ALTURA_SEGURA)}m")
 master.mav.command_long_send(
     master.target_system, master.target_component,
     mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, 0, 
     0, 0, 0, 0, 0, 0, abs(ALTURA_SEGURA)
 )
+
 ```
 ## Código final para ArduPilot 
 ```
