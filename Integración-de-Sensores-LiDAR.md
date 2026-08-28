@@ -117,3 +117,26 @@ La hoja de ruta recomendada es:
 1. **Fase 1 (Actual):** Iniciar con un LiDAR básico simulado (Ej. 16 canales) en nuestro entorno de **AirSim**, procesando tareas simples de evasión 2D a través de un script en Python adjunto al Orquestador.
 2. **Fase 2 (Escalabilidad de Software):** Desplegar un contenedor paralelo de ROS 2. Dejar que Python administre el despegue/rutas, mientras ROS 2 absorbe los datos masivos del LiDAR para generar un mapa 3D (OctoMap) en tiempo real.
 3. **Fase 3 (Escalabilidad de Hardware):** Adquirir un LiDAR Livox físico, montar un Companion Computer (Ej. Raspberry Pi o Jetson Nano) en el dron real, y transferir el mismo código ROS 2 y Python. Al ser agnóstico, el código no notará la diferencia entre el entorno simulado y la vida real.
+
+## 8. Caso de Estudio Práctico: El Cuello de Botella RPC (AirSim)
+
+Durante las pruebas de integración en laboratorio (Agosto 2026), se comprobó de manera empírica la limitación arquitectónica de AirSim mencionada en la sección 6.
+
+### El Experimento
+Se configuró un LiDAR virtual de alta densidad (16 canales, 50,000 puntos por segundo) en `settings_px4.json` y se activó la extracción de la nube de puntos (`getLidarData`) a 1 Hz mediante un hilo paralelo en Python. Adicionalmente, se exigió a Unreal Engine renderizar los láseres en pantalla (`DrawDebugPoints: true`).
+
+### El Colapso de la Sincronización (LockStep)
+Al ejecutar la simulación, el dron fue incapaz de despegar. El filtro de estimación de estado (EKF) de PX4 bloqueó los motores arrojando los siguientes errores críticos de seguridad:
+* `Preflight Fail: High Accelerometer Bias`
+* `Preflight Fail: vertical velocity unstable`
+
+**Análisis de la Causa Raíz:**
+El sistema de telemetría de Python reveló saltos temporales de casi **500 milisegundos** entre paquetes. Al invocar la API de AirSim (`getLidarData`) para descargar la densa nube de puntos, el servidor RPC interno de AirSim **pausó el hilo principal del motor de físicas** para empaquetar los datos. 
+
+Esta pausa masiva de medio segundo rompió el `LockStep` (sincronización estricta de reloj entre AirSim y PX4). Para el acelerómetro virtual, el dron se quedó congelado y luego se teletransportó, lo que matemáticamente el EKF interpretó como una fuerza "G" inmensa, resultando en un *High Accelerometer Bias*.
+
+### La Solución y Lección Aprendida
+Para permitir el vuelo de prueba, fue necesario reducir drásticamente el perfil del LiDAR (a 4 canales y 10,000 puntos por segundo) y apagar el renderizado en pantalla. Al aligerar la carga de datos, la llamada RPC dejó de estrangular el motor de físicas y el dron pudo volar autónomamente.
+
+**Conclusión Final:** 
+Este evento valida tajantemente que **AirSim no es apto para simulaciones LiDAR de alta densidad en tiempo real si se depende del LockStep de PX4**. Para investigaciones avanzadas que involucren nubes de puntos densas (SLAM 3D), la migración a **Gazebo** (Sección 7) es un requerimiento técnico obligatorio, ya que su simulación de sensores está desacoplada del motor principal de físicas y es acelerada por GPU.
