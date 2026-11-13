@@ -929,3 +929,402 @@ Durante el desarrollo y puesta en marcha de la **Versión 4 (Gazebo Classic + PX
 - **Solución:**
   - Se configuró en `start_gazebo_px4.sh` la descarga de renderizado por hardware hacia la tarjeta **NVIDIA GeForce RTX 4060** (`__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia`, `__VK_LAYER_NV_optimus=NVIDIA_only`) y se desactivó el bloqueo estricto (`PX4_LOCKSTEP=0`).
   - En Ubuntu 24.04 se integró un contenedor transparente **Distrobox con Ubuntu 22.04 (`airsim22`)** al cual `start_gazebo_px4.sh` y `volar_autonomo.sh` ingresan de forma automática, conservando compatibilidad nativa con Gazebo Classic 11 y aceleración GPU completa.
+
+
+# Script Anterior 
+### Script de Navegación Autónoma Reactiva con LiDAR 360° (`navegacion_reactiva_lidar_puro.py`)
+
+```python
+#!/usr/bin/env python3
+"""
+PROYECTO: NAVEGACIÓN Y EXPLORACIÓN AUTÓNOMA EN CAVERNAS SUBTERRÁNEAS
+Plataforma: PX4 SITL + Gazebo Classic 11 + MAVLink OFFBOARD + RPLIDAR 360°
+Características:
+  - Navegación 100% reactiva mediante LiDAR 360° (sin waypoints predefinidos).
+  - Filtro de rampa de aceleración lineal y angular (sin cambios bruscos).
+  - Centrado proporcional entre muros del túnel.
+  - Detección de aperturas (Gap-Finding) en curvas y esquinas en L.
+"""
+
+import time
+import math
+import threading
+import subprocess
+import re
+import signal
+import sys
+import os
+from pymavlink import mavutil
+
+# --- Parámetros de Navegación y Dinámica Suave ---
+PUERTO_MAVLINK = 'udpin:0.0.0.0:14540'
+TOPIC_LIDAR_GAZEBO = '/gazebo/default/iris_rplidar/rplidar/link/laser/scan'
+
+ALTURA_VUELO_NED = -1.20              # Altura constante: 1.20 m sobre el suelo
+VELOCIDAD_CRUCERO = 0.16              # Avance en galería despejada (16 cm/s)
+VELOCIDAD_CURVA = 0.08                # Avance lento en curvas y esquinas (8 cm/s)
+ACEL_MAX_LINEAL = 0.08                # Aceleración lineal máxima (m/s²)
+
+TASA_GIRO_MAX = math.radians(9.0)     # Giro máximo sobre el eje (9°/s)
+TASA_GIRO_SUAVE = math.radians(4.5)   # Giro suave hacia aperturas (4.5°/s)
+ACEL_MAX_ANGULAR = math.radians(6.0)  # Rampa de aceleración angular (rad/s²)
+
+RADIO_CHASIS_DRON = 0.32              # Filtro: descarta reflejos del chasis (<= 0.32m)
+DIST_OBSTACULO_FRONTAL = 1.30         # Muro frontal cercano: detener y rotar
+DIST_ANTICIPACION_CURVA = 3.00        # Distancia para anticipar curva
+DIST_PARED_CENTRO = 1.60              # Distancia lateral ideal a los muros
+ALCANCE_MAX_LIDAR = 10.0              # Rango máximo nominal del RPLIDAR
+
+# --- Variables Globales de Estado ---
+ejecutando = True
+master = None
+
+telemetria = {
+    "x": 0.0, "y": 0.0, "z": 0.0,
+    "yaw": 0.0, "armado": False
+}
+
+lidar_ranges = [ALCANCE_MAX_LIDAR] * 360
+lidar_lock = threading.Lock()
+lidar_datos_recibidos = False
+
+target_actual = {
+    "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0
+}
+
+vel_actual_filtrada = 0.0
+giro_actual_filtrado = 0.0
+
+
+# --- Receptor LiDAR 360° con Filtro de Chasis ---
+def hilo_lector_lidar():
+    global lidar_ranges, lidar_datos_recibidos, ejecutando
+    print(f"[LIDAR] Conectando receptor a: {TOPIC_LIDAR_GAZEBO}")
+
+    comando = ["gz", "topic", "-e", TOPIC_LIDAR_GAZEBO]
+    try:
+        proceso = subprocess.Popen(
+            comando,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            bufsize=1
+        )
+    except Exception as e:
+        print(f"[LIDAR][ERROR] No se pudo conectar a gz topic: {e}")
+        return
+
+    buffer_ranges = []
+    re_range = re.compile(r"^\s*ranges:\s*([^\s]+)")
+
+    while ejecutando and proceso.poll() is None:
+        linea = proceso.stdout.readline()
+        if not linea:
+            break
+
+        if "angle_min:" in linea or "frame:" in linea or "time {" in linea or "count:" in linea:
+            if len(buffer_ranges) >= 360:
+                with lidar_lock:
+                    lidar_ranges = list(buffer_ranges[:360])
+                    lidar_datos_recibidos = True
+            buffer_ranges = []
+            continue
+
+        match = re_range.match(linea)
+        if match:
+            valor_str = match.group(1).strip()
+            if valor_str == "inf":
+                dist = ALCANCE_MAX_LIDAR
+            else:
+                try:
+                    dist = float(valor_str)
+                    if math.isnan(dist) or dist <= RADIO_CHASIS_DRON:
+                        dist = ALCANCE_MAX_LIDAR
+                    elif dist > ALCANCE_MAX_LIDAR:
+                        dist = ALCANCE_MAX_LIDAR
+                except ValueError:
+                    dist = ALCANCE_MAX_LIDAR
+
+            buffer_ranges.append(dist)
+
+            if len(buffer_ranges) == 360:
+                with lidar_lock:
+                    lidar_ranges = list(buffer_ranges)
+                    lidar_datos_recibidos = True
+
+    proceso.terminate()
+
+
+# --- Hilo de Control OFFBOARD a 20 Hz ---
+def hilo_control_offboard():
+    global ejecutando, telemetria
+    type_mask = 2552  # Control de posición X, Y, Z + Yaw
+
+    while ejecutando:
+        try:
+            master.mav.set_position_target_local_ned_send(
+                0, master.target_system, master.target_component,
+                mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+                type_mask,
+                target_actual["x"], target_actual["y"], target_actual["z"],
+                0, 0, 0, 0, 0, 0,
+                target_actual["yaw"], 0
+            )
+
+            while True:
+                msg = master.recv_match(blocking=False)
+                if not msg:
+                    break
+                mtype = msg.get_type()
+                if mtype == 'LOCAL_POSITION_NED':
+                    telemetria["x"] = round(msg.x, 2)
+                    telemetria["y"] = round(msg.y, 2)
+                    telemetria["z"] = round(msg.z, 2)
+                elif mtype == 'ATTITUDE':
+                    telemetria["yaw"] = msg.yaw
+                elif mtype == 'HEARTBEAT':
+                    telemetria["armado"] = bool(msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+
+        except Exception:
+            pass
+
+        time.sleep(0.05)
+
+
+# --- Cerebro Autónomo: Toma de Decisiones con LiDAR 360° ---
+def normalizar_angulo(ang):
+    while ang > math.pi:
+        ang -= 2.0 * math.pi
+    while ang < -math.pi:
+        ang += 2.0 * math.pi
+    return ang
+
+
+def calcular_navegacion():
+    with lidar_lock:
+        datos = list(lidar_ranges)
+
+    # Sectores angulares del RPLIDAR (0: Atrás, 90: Derecha, 180: Frente, 270: Izquierda)
+    dist_frente     = min(datos[165:196])          # Cono frontal (-15° a +15°)
+    dist_frente_der = min(datos[120:165])          # Diagonal derecha (-60° a -15°)
+    dist_frente_izq = min(datos[195:240])          # Diagonal izquierda (+15° a +60°)
+    dist_muro_der   = min(datos[60:120])           # Flanco derecho (-120° a -60°)
+    dist_muro_izq   = min(datos[240:300])          # Flanco izquierdo (+60° a +120°)
+
+    dist_minima_frontal = min(dist_frente, dist_frente_der, dist_frente_izq)
+
+    apertura_der = sum(datos[120:180]) / 60.0
+    apertura_izq = sum(datos[180:240]) / 60.0
+
+    # Caso 1: Bloqueo frontal cercano (< 1.30 m) -> Frenar y rotar hacia apertura
+    if dist_minima_frontal < DIST_OBSTACULO_FRONTAL:
+        vel_cmd = 0.0
+        if apertura_izq >= apertura_der:
+            giro_cmd = -TASA_GIRO_MAX
+            sentido = "IZQ"
+        else:
+            giro_cmd = +TASA_GIRO_MAX
+            sentido = "DER"
+        estado = f"BLOQUEO FRONTAL ({dist_minima_frontal:.1f}m) -> ROTANDO A {sentido}"
+
+    # Caso 2: Curva o esquina próxima (< 3.00 m) -> Desacelerar y orientar proa
+    elif dist_frente < DIST_ANTICIPACION_CURVA:
+        vel_cmd = VELOCIDAD_CURVA
+        if apertura_izq >= apertura_der:
+            giro_cmd = -TASA_GIRO_SUAVE
+            sentido = "IZQ"
+        else:
+            giro_cmd = +TASA_GIRO_SUAVE
+            sentido = "DER"
+        estado = f"CURVA DETECTADA ({dist_frente:.1f}m) -> NAVEGANDO A {sentido}"
+
+    # Caso 3: Galería despejada -> Avance crucero y centrado proporcional entre muros
+    else:
+        vel_cmd = VELOCIDAD_CRUCERO
+        error_lateral = dist_muro_der - dist_muro_izq
+
+        if dist_muro_der < DIST_PARED_CENTRO or dist_muro_izq < DIST_PARED_CENTRO:
+            kp = 0.04
+            correccion = -error_lateral * kp
+            giro_cmd = max(-TASA_GIRO_SUAVE, min(TASA_GIRO_SUAVE, correccion))
+
+            if giro_cmd < -0.01:
+                estado = "CENTRANDO EN TÚNEL -> GUIANDO A LA IZQUIERDA"
+            elif giro_cmd > 0.01:
+                estado = "CENTRANDO EN TÚNEL -> GUIANDO A LA DERECHA"
+            else:
+                estado = "AVANZANDO CENTRADO POR EL TÚNEL"
+        else:
+            giro_cmd = 0.0
+            estado = "AVANZANDO EN LÍNEA RECTA POR LA GALERÍA"
+
+    return {
+        "vel_objetivo": vel_cmd,
+        "giro_objetivo": giro_cmd,
+        "dist_frente": dist_frente,
+        "dist_izq": dist_muro_izq,
+        "dist_der": dist_muro_der,
+        "estado": estado
+    }
+
+
+# --- Secuencia de Despegue Autónomo ---
+def despegue_autonomo():
+    global target_actual
+    print("\n[VUELO] Sincronizando dron en la galería...")
+    time.sleep(1.0)
+
+    target_actual["x"] = telemetria["x"]
+    target_actual["y"] = telemetria["y"]
+    target_actual["z"] = telemetria["z"]
+    target_actual["yaw"] = 0.0
+
+    print("[VUELO] Transmitiendo setpoints iniciales a PX4...")
+    for _ in range(30):
+        time.sleep(0.05)
+
+    master.mav.command_long_send(
+        master.target_system, master.target_component,
+        mavutil.mavlink.MAV_CMD_DO_SET_MODE,
+        0, 1.0, 0, 0, 0, 0, 0, 0
+    )
+    time.sleep(0.3)
+
+    print("[VUELO] Armando motores del vehículo...")
+    intentos_arm = 0
+    while not telemetria["armado"] and ejecutando:
+        master.mav.command_long_send(
+            master.target_system, master.target_component,
+            mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM,
+            0, 1.0, 0, 0, 0, 0, 0, 0
+        )
+        time.sleep(0.5)
+        intentos_arm += 1
+        if intentos_arm > 15:
+            print("[VUELO][WARN] Reintentando armado...")
+            intentos_arm = 0
+
+    print("[VUELO] ¡Motores armados con éxito!")
+
+    print("[VUELO] Conmutando a modo OFFBOARD...")
+    master.mav.command_long_send(
+        master.target_system, master.target_component,
+        mavutil.mavlink.MAV_CMD_DO_SET_MODE,
+        0, 209.0, 6.0, 0, 0, 0, 0, 0
+    )
+    time.sleep(0.5)
+
+    print(f"[VUELO] Ascendiendo suavemente a {abs(ALTURA_VUELO_NED):.2f}m de altitud...")
+    z_meta = ALTURA_VUELO_NED
+    while ejecutando and target_actual["z"] > z_meta:
+        target_actual["z"] = max(z_meta, target_actual["z"] - 0.02)
+        target_actual["yaw"] = 0.0
+        time.sleep(0.05)
+
+    for _ in range(40):
+        if not ejecutando or abs(telemetria["z"] - z_meta) <= 0.15:
+            break
+        time.sleep(0.1)
+
+    print(f"[VUELO] ¡Altitud estabilizada a {abs(telemetria['z']):.2f}m!")
+    print("[VUELO] Iniciando exploración reactiva por la galería...\n")
+
+
+# --- Bucle Principal de Navegación con Filtro de Rampa ---
+def bucle_navegacion_autonoma():
+    global target_actual, ejecutando, vel_actual_filtrada, giro_actual_filtrado
+
+    ultimo_log = time.time()
+    dt = 0.05  # 20 Hz
+
+    while ejecutando:
+        nav = calcular_navegacion()
+
+        vel_meta = nav["vel_objetivo"]
+        giro_meta = nav["giro_objetivo"]
+
+        # Filtro de rampa lineal (evita cabeceos bruscos)
+        delta_v = vel_meta - vel_actual_filtrada
+        max_delta_v = ACEL_MAX_LINEAL * dt
+        if delta_v > max_delta_v:
+            vel_actual_filtrada += max_delta_v
+        elif delta_v < -max_delta_v:
+            vel_actual_filtrada -= max_delta_v
+        else:
+            vel_actual_filtrada = vel_meta
+
+        # Filtro de rampa angular (evita giros bruscos)
+        delta_g = giro_meta - giro_actual_filtrado
+        max_delta_g = ACEL_MAX_ANGULAR * dt
+        if delta_g > max_delta_g:
+            giro_actual_filtrado += max_delta_g
+        elif delta_g < -max_delta_g:
+            giro_actual_filtrado -= max_delta_g
+        else:
+            giro_actual_filtrado = giro_meta
+
+        target_actual["yaw"] = normalizar_angulo(target_actual["yaw"] + giro_actual_filtrado * dt)
+        yaw_actual = target_actual["yaw"]
+
+        paso = vel_actual_filtrada * dt
+        target_actual["x"] += paso * math.cos(yaw_actual)
+        target_actual["y"] += paso * math.sin(yaw_actual)
+        target_actual["z"] = ALTURA_VUELO_NED
+
+        ahora = time.time()
+        if ahora - ultimo_log >= 0.35:
+            print(f"[CEREBRO] {nav['estado']:<48} | Frente: {nav['dist_frente']:4.1f}m | Izq: {nav['dist_izq']:4.1f}m | Der: {nav['dist_der']:4.1f}m | Vel: {vel_actual_filtrada:+.2f}m/s")
+            ultimo_log = ahora
+
+        time.sleep(dt)
+
+
+# --- Protocolo de Interrupción Segura (Ctrl + C) ---
+def abortar_mision(sig, frame):
+    global ejecutando
+    print("\n[EMERGENCIA] Interrupción recibida (Ctrl+C). Aterrizando dron con seguridad...")
+    ejecutando = False
+
+    try:
+        master.mav.command_long_send(
+            master.target_system, master.target_component,
+            mavutil.mavlink.MAV_CMD_NAV_LAND,
+            0, 0, 0, 0, 0, 0, 0, 0
+        )
+    except Exception:
+        pass
+
+    time.sleep(1.0)
+    sys.exit(0)
+
+
+# --- Punto de Entrada ---
+def main():
+    global master
+    signal.signal(signal.SIGINT, abortar_mision)
+
+    print(f"[MAVLINK] Conectando con PX4 SITL en {PUERTO_MAVLINK}...")
+    master = mavutil.mavlink_connection(PUERTO_MAVLINK, source_system=254)
+    master.wait_heartbeat()
+    print(f"[MAVLINK] ¡Conectado al piloto automático! (Sistema ID: {master.target_system})")
+
+    t_lidar = threading.Thread(target=hilo_lector_lidar, daemon=True)
+    t_lidar.start()
+
+    print("[LIDAR] Validando flujo de haces láser con Gazebo...")
+    for _ in range(40):
+        if lidar_datos_recibidos:
+            print("[LIDAR] ¡Flujo de haces láser 360° verificado correctamente!")
+            break
+        time.sleep(0.2)
+
+    t_ctrl = threading.Thread(target=hilo_control_offboard, daemon=True)
+    t_ctrl.start()
+
+    despegue_autonomo()
+    bucle_navegacion_autonoma()
+
+
+if __name__ == "__main__":
+    main()
+```
